@@ -5605,8 +5605,19 @@ function hdSelect(entry) {
         }
     }
     // raw (normal files) -> media (Git LFS files) -> give up
-    // raw -> media (Git LFS) -> jsDelivr -> github.com/raw -> give up
-    var sources = [hdRawUrl, hdMediaUrl, hdJsdelivrUrl, hdUrl];
+    // raw -> media (Git LFS) -> CORS proxies -> jsDelivr -> give up
+    // Changelog.txt is stored in Git LFS: raw.githubusercontent.com only
+    // returns a tiny pointer file, and the real text lives on
+    // media.githubusercontent.com, which browsers may refuse to let a page
+    // read (no CORS). The last two entries relay it through public CORS
+    // proxies as a fallback.
+    function viaProxy1(en, k) {
+        return "https://corsproxy.io/?url=" + encodeURIComponent(hdMediaUrl(en, k));
+    }
+    function viaProxy2(en, k) {
+        return "https://api.allorigins.win/raw?url=" + encodeURIComponent(hdMediaUrl(en, k));
+    }
+    var sources = [hdRawUrl, hdMediaUrl, viaProxy1, viaProxy2, hdJsdelivrUrl];
     (function tryNext(i) {
         if (i >= sources.length) {
             fail();
