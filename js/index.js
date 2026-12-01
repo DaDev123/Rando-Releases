@@ -936,7 +936,12 @@ function menuItemsInScope() {
         return focusableInScope(document.getElementById("historical-downloads-page"), ".hd-item");
     }
     if (pageNum == 12) {
-        return focusableInScope(document.getElementsByClassName("downloads-page")[0], ".download-btn");
+        var mainItems = focusableInScope(document.getElementsByClassName("downloads-page")[0], ".download-btn");
+        var hdBtn = document.querySelector(".hd-open-btn");
+        if (hdBtn && hdBtn.style.display !== "none") {
+            mainItems.unshift(hdBtn);
+        }
+        return mainItems;
     }
     if (pageNum == 18) {
         return focusableInScope(document.getElementsByClassName("skybox-page")[0], ".download-btn");
@@ -4710,6 +4715,7 @@ function closeDownloads() {
     document.getElementsByClassName('page12')[0].style.opacity = 0;
     document.getElementsByClassName('page12')[0].style.display = "none";
     document.getElementsByClassName('page0')[0].style.display = "block";
+    hdSetOpenBtnVisible(false);
     document.getElementsByClassName('page0')[0].style.opacity = 1;
     document.getElementsByClassName('btn-operation')[0].style.opacity = 1;
     document.getElementsByClassName('btn-operation')[1].style.opacity = 0;
@@ -5266,21 +5272,28 @@ function hdUrl(entry, key) {
     return HD_BASE + encodeURIComponent(entry.folder) + "/" + HD_FILES[key];
 }
 
-function ensureHistoricalDownloadsButton() {
-    var page = document.getElementsByClassName("downloads-page")[0];
-    if (!page || page.querySelector(".hd-open-btn")) {
-        return;
+function hdSetOpenBtnVisible(show) {
+    var btn = document.querySelector(".hd-open-btn");
+    if (btn) {
+        btn.style.display = show ? "inline-block" : "none";
     }
+}
+
+// The button is position:fixed in the top-left corner, so it takes up no
+// room in the Downloads page's layout and can't push the downloads or the
+// Changelog down.
+function ensureHistoricalDownloadsButton() {
     hdInjectStyles();
-    var wrap = document.createElement("div");
-    wrap.className = "hd-open-wrap";
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "download-btn hd-open-btn";
-    btn.textContent = "Historical Downloads";
-    btn.addEventListener("click", openHistoricalDownloads);
-    wrap.appendChild(btn);
-    page.insertBefore(wrap, page.firstChild);
+    var btn = document.querySelector(".hd-open-btn");
+    if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "download-btn hd-open-btn";
+        btn.textContent = "Historical Downloads";
+        btn.addEventListener("click", openHistoricalDownloads);
+        document.body.appendChild(btn);
+    }
+    hdSetOpenBtnVisible(true);
 }
 
 function hdInjectStyles() {
@@ -5290,51 +5303,42 @@ function hdInjectStyles() {
     var css = document.createElement("style");
     css.id = "hd-styles";
     css.textContent =
-        ".hd-open-wrap{text-align:left;margin:0 0 12px 0;}" +
-        ".hd-open-btn,.hd-btn,.hd-date{font:inherit;color:inherit;cursor:pointer;border:2px solid rgba(128,128,128,.6);background:rgba(128,128,128,.15);border-radius:6px;padding:8px 14px;text-decoration:none;display:inline-block;}" +
-        ".hd-open-btn:hover,.hd-btn:hover,.hd-date:hover{background:rgba(128,128,128,.35);}" +
-        ".hd-open-btn:focus,.hd-btn:focus,.hd-date:focus{outline:3px solid #e60012;outline-offset:1px;}" +
-        "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;flex-direction:column;padding:16px 24px;box-sizing:border-box;overflow:hidden;}" +
-        "#historical-downloads-page .hd-head{display:flex;align-items:center;gap:16px;margin-bottom:12px;}" +
-        "#historical-downloads-page .hd-title{font-size:1.4em;font-weight:bold;}" +
-        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:38vh;overflow-y:auto;padding:4px;margin-bottom:12px;}" +
-        "#historical-downloads-page .hd-date{text-align:center;}" +
-        "#historical-downloads-page .hd-date.hd-selected{background:rgba(230,0,18,.35);border-color:#e60012;}" +
+        ".hd-open-btn{position:fixed;top:8px;left:8px;z-index:50;margin:0;display:none;}" +
+        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:36vh;overflow-y:auto;padding:4px;margin-bottom:12px;}" +
+        "#historical-downloads-page .hd-date.hd-selected{outline:3px solid #e60012;outline-offset:-3px;}" +
         "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px;}" +
         "#historical-downloads-page .hd-chosen{font-weight:bold;}" +
         "#historical-downloads-page .hd-cl-title{font-weight:bold;margin-bottom:6px;}" +
-        "#historical-downloads-page .hd-changelog{flex:1;min-height:0;overflow:auto;margin:0;padding:10px;border:1px solid rgba(128,128,128,.5);border-radius:6px;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
+        "#historical-downloads-page .hd-changelog{max-height:36vh;overflow:auto;margin:0;padding:10px;border:1px solid rgba(128,128,128,.5);white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
     document.head.appendChild(css);
 }
 
+// A real page: a sibling of the Downloads page (page12) that copies its
+// classes, so it picks up the same page styling, and is swapped in/out
+// exactly the way openDownloads/closeDownloads swap pages.
 function hdBuildPage() {
     if (hdBuilt) {
         return;
     }
     hdInjectStyles();
+    var src = document.getElementsByClassName("page12")[0];
     var root = document.createElement("div");
     root.id = "historical-downloads-page";
-    root.className = "downloads-container";
+    root.className = src.className;
+    root.style.display = "none";
+    root.style.opacity = 0;
 
-    var head = document.createElement("div");
-    head.className = "hd-head";
-    var back = document.createElement("button");
-    back.type = "button";
-    back.className = "download-btn hd-btn hd-item";
-    back.id = "hd-back";
-    back.textContent = "\u2190 Back";
-    back.addEventListener("click", closeHistoricalDownloads);
-    var title = document.createElement("div");
-    title.className = "hd-title";
-    title.textContent = "Historical Downloads";
-    head.appendChild(back);
-    head.appendChild(title);
-    root.appendChild(head);
+    var inner = document.createElement("div");
+    inner.className = "downloads-page";
+    var box = document.createElement("div");
+    box.className = "downloads-container";
+    inner.appendChild(box);
+    root.appendChild(inner);
 
     var dates = document.createElement("div");
     dates.className = "hd-dates";
     dates.id = "hd-dates";
-    root.appendChild(dates);
+    box.appendChild(dates);
 
     var versions = document.createElement("div");
     versions.className = "hd-versions";
@@ -5344,25 +5348,27 @@ function hdBuildPage() {
     versions.appendChild(chosen);
     ["switch", "emulator"].forEach(function(key) {
         var a = document.createElement("a");
-        a.className = "download-btn hd-btn hd-item";
+        a.className = "download-btn hd-item";
         a.id = "hd-dl-" + key;
         a.textContent = key === "switch" ? "Download Switch Version" : "Download Emulator Version";
         a.setAttribute("download", "");
         a.setAttribute("href", "#");
         versions.appendChild(a);
     });
-    root.appendChild(versions);
+    box.appendChild(versions);
 
     var clTitle = document.createElement("div");
     clTitle.className = "hd-cl-title";
     clTitle.textContent = "Changelog";
-    root.appendChild(clTitle);
+    box.appendChild(clTitle);
     var pre = document.createElement("pre");
     pre.className = "hd-changelog";
     pre.id = "hd-changelog";
-    root.appendChild(pre);
+    box.appendChild(pre);
 
-    document.body.appendChild(root);
+    // Inserted right AFTER the Downloads page so getElementsByClassName
+    // (...)[0] lookups elsewhere still find the original.
+    src.parentNode.insertBefore(root, src.nextSibling);
     hdBuilt = true;
 }
 
@@ -5503,13 +5509,13 @@ function openHistoricalDownloads() {
     wsnd.play("seDecide");
     hdBuildPage();
     var root = document.getElementById("historical-downloads-page");
-
-    // Opaque background that always contrasts with the current theme's text.
-    var rgb = (window.getComputedStyle(document.body).color || "").match(/\d+/g) || [255, 255, 255];
-    var lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-    root.style.backgroundColor = lum > 128 ? "#1c1c1c" : "#f2f2f2";
-
-    root.style.display = "flex";
+    var main = document.getElementsByClassName("page12")[0];
+    main.style.opacity = 0;
+    main.style.display = "none";
+    root.style.display = "block";
+    root.style.opacity = 1;
+    hdSetOpenBtnVisible(false);
+    document.getElementsByClassName("page-title")[0].getElementsByTagName("span")[0].innerHTML = "Historical Downloads";
     pageNum = 21;
     function ready() {
         hdRenderDates();
@@ -5520,7 +5526,7 @@ function openHistoricalDownloads() {
         } else if (entries.length) {
             hdSelect(entries[0]);
         }
-        var target = document.querySelector("#hd-dates .hd-selected") || document.getElementById("hd-back");
+        var target = document.querySelector("#hd-dates .hd-selected") || menuItemsInScope()[0];
         if (target) {
             target.focus();
             if (target.scrollIntoView) {
@@ -5531,7 +5537,6 @@ function openHistoricalDownloads() {
     if (hdLoaded) {
         ready();
     } else {
-        document.getElementById("hd-back").focus();
         hdLoadFolders(ready);
     }
 }
@@ -5540,9 +5545,15 @@ function closeHistoricalDownloads() {
     wsnd.play("seBack");
     var root = document.getElementById("historical-downloads-page");
     if (root) {
+        root.style.opacity = 0;
         root.style.display = "none";
     }
+    var main = document.getElementsByClassName("page12")[0];
+    main.style.display = "block";
+    main.style.opacity = 1;
+    document.getElementsByClassName("page-title")[0].getElementsByTagName("span")[0].innerHTML = "Downloads";
     pageNum = 12;
+    hdSetOpenBtnVisible(true);
     var openBtn = document.querySelector(".hd-open-btn");
     if (openBtn) {
         openBtn.focus();
