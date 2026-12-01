@@ -5245,20 +5245,24 @@ function hdBuildEntries() {
             folder: name,
             date: m[1] + "-" + m[2] + "-" + m[3],
             sortKey: m[1] + m[2] + m[3] + hh + m[5],
-            label: ""
+            label: m[1] + "-" + m[2] + "-" + m[3]
         });
     });
-    // Same-day releases get (1), (2)... in the order they were made,
-    // since the time itself isn't shown.
+    // Only days with more than one release show a time (12-hour, e.g.
+    // "2026-05-10 \u00b7 2:12 PM") so same-day releases can be told apart;
+    // every other day is just the date.
     var perDate = {};
-    list.slice().sort(function(a, b) {
-        return a.sortKey < b.sortKey ? -1 : 1;
-    }).forEach(function(en) {
-        (perDate[en.date] = perDate[en.date] || []).push(en);
+    list.forEach(function(en) {
+        perDate[en.date] = (perDate[en.date] || 0) + 1;
     });
     list.forEach(function(en) {
-        var group = perDate[en.date];
-        en.label = group.length > 1 ? en.date + " (" + (group.indexOf(en) + 1) + ")" : en.date;
+        if (perDate[en.date] > 1) {
+            var h = parseInt(en.sortKey.substr(8, 2), 10);
+            var mm = en.sortKey.substr(10, 2);
+            var ampm = h >= 12 ? "PM" : "AM";
+            var h12 = h % 12 === 0 ? 12 : h % 12;
+            en.label = en.date + " \u00b7 " + h12 + ":" + mm + " " + ampm;
+        }
     });
     list.sort(function(a, b) {
         return a.sortKey < b.sortKey ? 1 : -1; // newest first
@@ -5406,7 +5410,7 @@ function hdInjectStyles() {
         ".hd-btn:hover,.hd-date:hover,.hd-open-btn:hover{background:rgba(224,180,0,.3);}" +
         ".hd-btn:focus,.hd-date:focus,.hd-open-btn:focus{outline:3px solid #fff;outline-offset:2px;background:rgba(224,180,0,.35);}" +
         "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:72px;width:auto;height:auto;max-width:none;margin:0;z-index:40;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;padding:24px 40px 16px 40px;background:#14110a;color:var(--hd-accent,#e0b400);}" +
-        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px;overflow:visible;padding:4px;margin-bottom:14px;}" +
+        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;overflow:visible;padding:4px;margin-bottom:14px;}" +
         "#historical-downloads-page .hd-btn{box-sizing:border-box !important;margin:0 !important;padding:10px 12px !important;text-indent:0 !important;text-align:center !important;white-space:nowrap !important;font-size:22px !important;line-height:1.3 !important;height:auto !important;width:auto !important;min-width:0 !important;}" +
         "#historical-downloads-page .hd-date{width:100% !important;}" +
         "#historical-downloads-page .hd-date.hd-selected{background:var(--hd-accent,#e0b400);color:#14110a;font-weight:bold;}" +
