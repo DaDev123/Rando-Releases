@@ -5304,12 +5304,17 @@ function hdInjectStyles() {
     css.id = "hd-styles";
     css.textContent =
         ".hd-open-btn{position:fixed;top:8px;left:8px;z-index:50;margin:0;display:none;}" +
-        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:36vh;overflow-y:auto;padding:4px;margin-bottom:12px;}" +
-        "#historical-downloads-page .hd-date.hd-selected{outline:3px solid #e60012;outline-offset:-3px;}" +
-        "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px;}" +
+        ".hd-btn,.hd-date,.hd-open-btn{font:inherit;color:var(--hd-accent,#e0b400);cursor:pointer;border:2px solid var(--hd-accent,#e0b400);background:rgba(224,180,0,.12);border-radius:6px;padding:8px 14px;text-decoration:none;display:inline-block;}" +
+        ".hd-btn:hover,.hd-date:hover,.hd-open-btn:hover{background:rgba(224,180,0,.3);}" +
+        ".hd-btn:focus,.hd-date:focus,.hd-open-btn:focus{outline:3px solid #fff;outline-offset:2px;background:rgba(224,180,0,.35);}" +
+        "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:72px;z-index:40;box-sizing:border-box;overflow-y:auto;padding:24px 40px 16px 118px;background:#14110a;color:var(--hd-accent,#e0b400);}" +
+        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:34vh;overflow-y:auto;padding:4px;margin-bottom:14px;}" +
+        "#historical-downloads-page .hd-date{text-align:center;}" +
+        "#historical-downloads-page .hd-date.hd-selected{background:var(--hd-accent,#e0b400);color:#14110a;font-weight:bold;}" +
+        "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px;}" +
         "#historical-downloads-page .hd-chosen{font-weight:bold;}" +
         "#historical-downloads-page .hd-cl-title{font-weight:bold;margin-bottom:6px;}" +
-        "#historical-downloads-page .hd-changelog{max-height:36vh;overflow:auto;margin:0;padding:10px;border:1px solid rgba(128,128,128,.5);white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
+        "#historical-downloads-page .hd-changelog{max-height:34vh;overflow:auto;margin:0;padding:10px;border:1px solid var(--hd-accent,#e0b400);border-radius:6px;background:rgba(0,0,0,.35);color:#f2e6b0;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
     document.head.appendChild(css);
 }
 
@@ -5321,19 +5326,10 @@ function hdBuildPage() {
         return;
     }
     hdInjectStyles();
-    var src = document.getElementsByClassName("page12")[0];
     var root = document.createElement("div");
     root.id = "historical-downloads-page";
-    root.className = src.className;
-    root.style.display = "none";
-    root.style.opacity = 0;
-
-    var inner = document.createElement("div");
-    inner.className = "downloads-page";
-    var box = document.createElement("div");
-    box.className = "downloads-container";
-    inner.appendChild(box);
-    root.appendChild(inner);
+    root.className = "downloads-container";
+    var box = root;
 
     var dates = document.createElement("div");
     dates.className = "hd-dates";
@@ -5348,7 +5344,7 @@ function hdBuildPage() {
     versions.appendChild(chosen);
     ["switch", "emulator"].forEach(function(key) {
         var a = document.createElement("a");
-        a.className = "download-btn hd-item";
+        a.className = "download-btn hd-btn hd-item";
         a.id = "hd-dl-" + key;
         a.textContent = key === "switch" ? "Download Switch Version" : "Download Emulator Version";
         a.setAttribute("download", "");
@@ -5366,9 +5362,7 @@ function hdBuildPage() {
     pre.id = "hd-changelog";
     box.appendChild(pre);
 
-    // Inserted right AFTER the Downloads page so getElementsByClassName
-    // (...)[0] lookups elsewhere still find the original.
-    src.parentNode.insertBefore(root, src.nextSibling);
+    document.body.appendChild(root);
     hdBuilt = true;
 }
 
@@ -5378,7 +5372,7 @@ function hdRenderDates() {
     hdBuildEntries().forEach(function(entry) {
         var b = document.createElement("button");
         b.type = "button";
-        b.className = "download-btn hd-date hd-item";
+        b.className = "download-btn hd-btn hd-date hd-item";
         b.textContent = entry.label;
         b.setAttribute("data-folder", entry.folder);
         b.addEventListener("click", function() {
@@ -5512,6 +5506,10 @@ function openHistoricalDownloads() {
     var main = document.getElementsByClassName("page12")[0];
     main.style.opacity = 0;
     main.style.display = "none";
+    var accent = window.getComputedStyle(document.getElementsByClassName("page-title")[0].getElementsByTagName("span")[0]).color;
+    if (accent && !/^rgba?\(\s*0,\s*0,\s*0/.test(accent)) {
+        document.documentElement.style.setProperty("--hd-accent", accent);
+    }
     root.style.display = "block";
     root.style.opacity = 1;
     hdSetOpenBtnVisible(false);
