@@ -5200,7 +5200,7 @@ function applySpoilerAutofill(searchText, exact) {
 
 /* ==================================================================
  * Historical Downloads
- * Top-left button on the Downloads page -> date list (newest first,
+ * Top-left button on the Downloads page -> date list (oldest first,
  * no time shown) -> pick Switch or Emulator -> Changelog underneath.
  * Files live in downloads/extradownloads/<folder>/ :
  *   Changelog.txt, SMO-Randomizer-Switch-SP.zip, SMO-Randomizer-Emulator-SP.zip
@@ -5265,7 +5265,7 @@ function hdBuildEntries() {
         }
     });
     list.sort(function(a, b) {
-        return a.sortKey < b.sortKey ? 1 : -1; // newest first
+        return a.sortKey < b.sortKey ? -1 : 1; // oldest first
     });
     hdEntries = list;
     return list;
