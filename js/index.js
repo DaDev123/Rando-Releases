@@ -234,7 +234,7 @@ window.onload = function() {
 
     function TouchEventFunc(e) {
         // Allow download buttons to work
-        if (e.target.closest('.download-btn') || e.target.closest('.downloads-container')) {
+        if (e.target.closest('.download-btn') || e.target.closest('.downloads-container') || e.target.closest('#historical-downloads-page')) {
             return;
         }
         e.preventDefault();
@@ -5307,9 +5307,9 @@ function hdInjectStyles() {
         ".hd-btn,.hd-date,.hd-open-btn{font:inherit;color:var(--hd-accent,#e0b400);cursor:pointer;border:2px solid var(--hd-accent,#e0b400);background:rgba(224,180,0,.12);border-radius:6px;padding:8px 14px;text-decoration:none;display:inline-block;}" +
         ".hd-btn:hover,.hd-date:hover,.hd-open-btn:hover{background:rgba(224,180,0,.3);}" +
         ".hd-btn:focus,.hd-date:focus,.hd-open-btn:focus{outline:3px solid #fff;outline-offset:2px;background:rgba(224,180,0,.35);}" +
-        "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:72px;z-index:40;box-sizing:border-box;overflow-y:auto;padding:24px 40px 16px 118px;background:#14110a;color:var(--hd-accent,#e0b400);}" +
-        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:34vh;overflow-y:auto;padding:4px;margin-bottom:14px;}" +
-        "#historical-downloads-page .hd-date{text-align:center;}" +
+        "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:72px;width:auto;height:auto;max-width:none;margin:0;z-index:40;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;padding:24px 40px 16px 40px;background:#14110a;color:var(--hd-accent,#e0b400);}" +
+        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px;max-height:34vh;overflow-y:auto;overflow-x:hidden;padding:4px;margin-bottom:14px;}" +
+        "#historical-downloads-page .hd-date{text-align:center;white-space:nowrap;padding-left:8px;padding-right:8px;text-indent:0;min-width:0;}" +
         "#historical-downloads-page .hd-date.hd-selected{background:var(--hd-accent,#e0b400);color:#14110a;font-weight:bold;}" +
         "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px;}" +
         "#historical-downloads-page .hd-chosen{font-weight:bold;}" +
@@ -5328,7 +5328,6 @@ function hdBuildPage() {
     hdInjectStyles();
     var root = document.createElement("div");
     root.id = "historical-downloads-page";
-    root.className = "downloads-container";
     var box = root;
 
     var dates = document.createElement("div");
@@ -5457,6 +5456,48 @@ function hdLoadFolders(done) {
     }
 }
 
+function hdRepoInfo() {
+    var owner = HD_GITHUB.owner, repo = HD_GITHUB.repo;
+    var host = location.hostname;
+    if ((!owner || !repo) && /\.github\.io$/i.test(host)) {
+        owner = owner || host.split(".")[0];
+        repo = repo || (location.pathname.split("/")[1] || host);
+    }
+    return (owner && repo) ? { owner: owner, repo: repo } : null;
+}
+
+// Files tracked with Git LFS are served as tiny "pointer" text files by
+// GitHub Pages. The GitHub API's download_url for them points at the real
+// content, so ask it for the folder's files and use those URLs instead.
+function hdApiFiles(entry, cb) {
+    var info = hdRepoInfo();
+    if (!info) {
+        cb(null);
+        return;
+    }
+    fetch("https://api.github.com/repos/" + info.owner + "/" + info.repo + "/contents/" +
+          HD_GITHUB.path + "/" + encodeURIComponent(entry.folder)).then(function(r) {
+        if (!r.ok) {
+            throw new Error("HTTP " + r.status);
+        }
+        return r.json();
+    }).then(function(items) {
+        var map = {};
+        (items || []).forEach(function(it) {
+            if (it.type === "file" && it.download_url) {
+                map[it.name] = it.download_url;
+            }
+        });
+        cb(map);
+    }).catch(function() {
+        cb(null);
+    });
+}
+
+function hdIsLfsPointer(text) {
+    return /^version https:\/\/git-lfs\.github\.com\/spec\/v1/.test(text || "");
+}
+
 function hdSelect(entry) {
     hdSelected = entry;
     var btns = document.querySelectorAll("#hd-dates .hd-date");
@@ -5472,6 +5513,12 @@ function hdSelect(entry) {
     var token = ++hdChangelogToken;
     pre.textContent = "Loading changelog...";
     pre.scrollTop = 0;
+
+    function show(text) {
+        if (token === hdChangelogToken) {
+            pre.textContent = text;
+        }
+    }
     function fail() {
         if (token !== hdChangelogToken) {
             return;
@@ -5480,8 +5527,38 @@ function hdSelect(entry) {
         var link = document.createElement("a");
         link.href = hdUrl(entry, "changelog");
         link.target = "_blank";
+        link.style.color = "inherit";
         link.textContent = "Couldn't load the changelog here - open Changelog.txt";
         pre.appendChild(link);
+    }
+    function viaApi() {
+        hdApiFiles(entry, function(map) {
+            if (token !== hdChangelogToken) {
+                return;
+            }
+            if (!map || !map[HD_FILES.changelog]) {
+                fail();
+                return;
+            }
+            // Real files for the download buttons too, not LFS pointers.
+            ["switch", "emulator"].forEach(function(key) {
+                if (map[HD_FILES[key]]) {
+                    document.getElementById("hd-dl-" + key).setAttribute("href", map[HD_FILES[key]]);
+                }
+            });
+            fetch(map[HD_FILES.changelog]).then(function(r) {
+                if (!r.ok) {
+                    throw new Error("HTTP " + r.status);
+                }
+                return r.text();
+            }).then(function(text) {
+                if (hdIsLfsPointer(text)) {
+                    fail();
+                } else {
+                    show(text);
+                }
+            }).catch(fail);
+        });
     }
     try {
         fetch(hdUrl(entry, "changelog")).then(function(r) {
@@ -5490,12 +5567,14 @@ function hdSelect(entry) {
             }
             return r.text();
         }).then(function(text) {
-            if (token === hdChangelogToken) {
-                pre.textContent = text;
+            if (hdIsLfsPointer(text)) {
+                viaApi();
+            } else {
+                show(text);
             }
-        }).catch(fail);
+        }).catch(viaApi);
     } catch (e) {
-        fail();
+        viaApi();
     }
 }
 
