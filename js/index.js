@@ -5203,12 +5203,12 @@ function applySpoilerAutofill(searchText, exact) {
  * Top-left button on the Downloads page -> date list (newest first,
  * no time shown) -> pick Switch or Emulator -> Changelog underneath.
  * Files live in downloads/extradownloads/<folder>/ :
- *   Changelog.txt, SMO-Randomizer-Switch.rar, SMO-Randomizer-Emulator.rar
+ *   Changelog.txt, SMO-Randomizer-Switch-SP.zip, SMO-Randomizer-Emulator-SP.zip
  * To add a release later, just add its folder name to HD_FOLDERS.
  * ================================================================== */
 var HD_FILES = {
-    "switch": "SMO-Randomizer-Switch.rar",
-    "emulator": "SMO-Randomizer-Emulator.rar",
+    "switch": "SMO-Randomizer-Switch-SP.zip",
+    "emulator": "SMO-Randomizer-Emulator-SP.zip",
     "changelog": "Changelog.txt"
 };
 var HD_FOLDERS = [
@@ -5286,6 +5286,10 @@ function hdMediaUrl(entry, key) {
     return "https://media.githubusercontent.com/media/" + HD_GITHUB.owner + "/" + HD_GITHUB.repo + "/" + HD_GITHUB.branch + "/" + hdFilePath(entry, key);
 }
 
+function hdJsdelivrUrl(entry, key) {
+    return "https://cdn.jsdelivr.net/gh/" + HD_GITHUB.owner + "/" + HD_GITHUB.repo + "@" + HD_GITHUB.branch + "/" + hdFilePath(entry, key);
+}
+
 function hdSetOpenBtnVisible(show) {
     var btn = document.querySelector(".hd-open-btn");
     if (btn) {
@@ -5361,7 +5365,6 @@ function hdBuildPage() {
         a.className = "download-btn hd-btn hd-item";
         a.id = "hd-dl-" + key;
         a.textContent = key === "switch" ? "Download Switch Version" : "Download Emulator Version";
-        a.setAttribute("download", "");
         a.setAttribute("href", "#");
         versions.appendChild(a);
     });
@@ -5436,13 +5439,37 @@ function hdIsLfsPointer(text) {
     return /^version https:\/\/git-lfs\.github\.com\/spec\/v1/.test(text || "");
 }
 
+function hdXhrText(url) {
+    return new Promise(function(resolve, reject) {
+        var x = new XMLHttpRequest();
+        x.onload = function() {
+            if (x.status >= 200 && x.status < 300) {
+                resolve(x.responseText);
+            } else {
+                reject(new Error("HTTP " + x.status));
+            }
+        };
+        x.onerror = function() { reject(new Error("network")); };
+        x.open("GET", url, true);
+        x.send();
+    });
+}
+
 function hdFetchText(url) {
-    return fetch(url).then(function(r) {
-        if (!r.ok) {
-            throw new Error("HTTP " + r.status);
-        }
-        return r.text();
-    }).then(function(text) {
+    var p;
+    if (typeof fetch === "function") {
+        p = fetch(url).then(function(r) {
+            if (!r.ok) {
+                throw new Error("HTTP " + r.status);
+            }
+            return r.text();
+        }).catch(function() {
+            return hdXhrText(url);
+        });
+    } else {
+        p = hdXhrText(url);
+    }
+    return p.then(function(text) {
         if (hdIsLfsPointer(text)) {
             throw new Error("LFS pointer");
         }
@@ -5487,9 +5514,17 @@ function hdSelect(entry) {
         }
     }
     // raw (normal files) -> media (Git LFS files) -> give up
-    hdFetchText(hdRawUrl(entry, "changelog")).then(show, function() {
-        return hdFetchText(hdMediaUrl(entry, "changelog")).then(show);
-    }).catch(fail);
+    // raw -> media (Git LFS) -> jsDelivr -> github.com/raw -> give up
+    var sources = [hdRawUrl, hdMediaUrl, hdJsdelivrUrl, hdUrl];
+    (function tryNext(i) {
+        if (i >= sources.length) {
+            fail();
+            return;
+        }
+        hdFetchText(sources[i](entry, "changelog")).then(show, function() {
+            tryNext(i + 1);
+        });
+    })(0);
 }
 
 function openHistoricalDownloads() {
