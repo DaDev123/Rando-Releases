@@ -5267,10 +5267,90 @@ function hdBuildEntries() {
     return list;
 }
 
-var HD_GITHUB = { owner: "BaconFearMC", repo: "Rando-Releases", branch: "main", path: "downloads/extradownloads" };
+var HD_GITHUB = { owner: "DaDev123", repo: "Rando-Releases", branch: "main", path: "downloads/extradownloads" };
+
+// Older releases are .rar, newer ones are -SP.zip, so the real filenames
+// are looked up per folder (entry.files) and these are only the guesses.
+var HD_CANDIDATES = {
+    "switch": ["SMO-Randomizer-Switch-SP.zip", "SMO-Randomizer-Switch.rar", "SMO-Randomizer-Switch.zip"],
+    "emulator": ["SMO-Randomizer-Emulator-SP.zip", "SMO-Randomizer-Emulator.rar", "SMO-Randomizer-Emulator.zip"]
+};
 
 function hdFilePath(entry, key) {
-    return HD_GITHUB.path + "/" + encodeURIComponent(entry.folder) + "/" + HD_FILES[key];
+    var name = (entry.files && entry.files[key]) || HD_FILES[key];
+    return HD_GITHUB.path + "/" + encodeURIComponent(entry.folder) + "/" + encodeURIComponent(name).replace(/%2B/g, "+");
+}
+
+function hdProbe(entry, key, list, i, done) {
+    if (i >= list.length) {
+        done(null);
+        return;
+    }
+    var saved = entry.files;
+    entry.files = (saved || {});
+    var probeFiles = {};
+    probeFiles[key] = list[i];
+    var url = "https://raw.githubusercontent.com/" + HD_GITHUB.owner + "/" + HD_GITHUB.repo + "/" +
+        HD_GITHUB.branch + "/" + HD_GITHUB.path + "/" + encodeURIComponent(entry.folder) + "/" + encodeURIComponent(list[i]);
+    entry.files = saved;
+    fetch(url, {method: "HEAD"}).then(function(r) {
+        if (r.ok) {
+            done(list[i]);
+        } else {
+            hdProbe(entry, key, list, i + 1, done);
+        }
+    }).catch(function() {
+        hdProbe(entry, key, list, i + 1, done);
+    });
+}
+
+// Finds the real Switch/Emulator filenames in a release folder.
+// GitHub folder listing first, then probing the known name patterns.
+function hdResolveFiles(entry, done) {
+    if (entry.filesResolved) {
+        done();
+        return;
+    }
+    function finish(files) {
+        if (files && (files["switch"] || files["emulator"])) {
+            entry.files = files;
+            entry.filesResolved = true;
+        }
+        done();
+    }
+    function viaProbe() {
+        var found = {};
+        hdProbe(entry, "switch", HD_CANDIDATES["switch"], 0, function(sw) {
+            if (sw) { found["switch"] = sw; }
+            hdProbe(entry, "emulator", HD_CANDIDATES["emulator"], 0, function(em) {
+                if (em) { found["emulator"] = em; }
+                finish(found);
+            });
+        });
+    }
+    try {
+        fetch("https://api.github.com/repos/" + HD_GITHUB.owner + "/" + HD_GITHUB.repo + "/contents/" +
+              HD_GITHUB.path + "/" + encodeURIComponent(entry.folder) + "?ref=" + HD_GITHUB.branch).then(function(r) {
+            if (!r.ok) {
+                throw new Error("HTTP " + r.status);
+            }
+            return r.json();
+        }).then(function(items) {
+            var files = {};
+            (items || []).forEach(function(it) {
+                if (it.type !== "file") { return; }
+                if (/switch/i.test(it.name) && !/changelog/i.test(it.name)) { files["switch"] = it.name; }
+                else if (/emulator/i.test(it.name)) { files["emulator"] = it.name; }
+            });
+            if (files["switch"] || files["emulator"]) {
+                finish(files);
+            } else {
+                viaProbe();
+            }
+        }).catch(viaProbe);
+    } catch (e) {
+        viaProbe();
+    }
 }
 
 // Download link: github.com/<repo>/raw/... also resolves Git LFS files.
@@ -5489,6 +5569,17 @@ function hdSelect(entry) {
         a.setAttribute("href", hdUrl(entry, key));
         a.setAttribute("target", "_blank");
         a.setAttribute("rel", "noopener");
+    });
+
+    hdResolveFiles(entry, function() {
+        if (hdSelected !== entry) {
+            return;
+        }
+        [["switch"], ["emulator"]].forEach(function(k) {
+            var a = document.getElementById("hd-dl-" + k[0]);
+            a.setAttribute("href", hdUrl(entry, k[0]));
+            a.style.display = (entry.files && !entry.files[k[0]]) ? "none" : "";
+        });
     });
 
     var pre = document.getElementById("hd-changelog");
