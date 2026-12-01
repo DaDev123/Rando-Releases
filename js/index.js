@@ -5409,15 +5409,16 @@ function hdInjectStyles() {
         ".hd-btn,.hd-date,.hd-open-btn{font:inherit;color:var(--hd-accent,#e0b400);cursor:pointer;border:2px solid var(--hd-accent,#e0b400);background:rgba(224,180,0,.12);border-radius:6px;padding:8px 14px;text-decoration:none;display:inline-block;}" +
         ".hd-btn:hover,.hd-date:hover,.hd-open-btn:hover{background:rgba(224,180,0,.3);}" +
         ".hd-btn:focus,.hd-date:focus,.hd-open-btn:focus{outline:3px solid #fff;outline-offset:2px;background:rgba(224,180,0,.35);}" +
-        "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:72px;width:auto;height:auto;max-width:none;margin:0;z-index:40;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;padding:24px 40px 16px 40px;background:#14110a;color:var(--hd-accent,#e0b400);}" +
-        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;overflow:visible;padding:4px;margin-bottom:14px;}" +
-        "#historical-downloads-page .hd-btn{box-sizing:border-box !important;margin:0 !important;padding:10px 12px !important;text-indent:0 !important;text-align:center !important;white-space:nowrap !important;font-size:22px !important;line-height:1.3 !important;height:auto !important;width:auto !important;min-width:0 !important;}" +
+        "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:72px;width:auto;height:auto;max-width:none;margin:0;z-index:40;box-sizing:border-box;overflow:hidden;padding:16px 40px 8px 40px;background:#14110a;color:var(--hd-accent,#e0b400);}" +
+        "#historical-downloads-page .hd-wrap{display:flex;flex-direction:column;height:100%;min-height:0;}" +
+        "#historical-downloads-page .hd-dates{flex:0 1 auto;max-height:42%;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px;overflow-y:auto;overflow-x:hidden;padding:4px;margin-bottom:10px;}" +
+        "#historical-downloads-page .hd-btn{box-sizing:border-box !important;margin:0 !important;padding:4px 10px !important;text-indent:0 !important;text-align:center !important;white-space:nowrap !important;font-size:20px !important;line-height:1.2 !important;height:auto !important;width:auto !important;min-width:0 !important;}" +
         "#historical-downloads-page .hd-date{width:100% !important;}" +
         "#historical-downloads-page .hd-date.hd-selected{background:var(--hd-accent,#e0b400);color:#14110a;font-weight:bold;}" +
-        "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px;}" +
+        "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:10px;flex:0 0 auto;}" +
         "#historical-downloads-page .hd-chosen{font-weight:bold;}" +
-        "#historical-downloads-page .hd-cl-title{font-weight:bold;margin-bottom:6px;}" +
-        "#historical-downloads-page .hd-changelog{overflow:visible;margin:0;padding:10px;border:1px solid var(--hd-accent,#e0b400);border-radius:6px;background:rgba(0,0,0,.35);color:#f2e6b0;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
+        "#historical-downloads-page .hd-cl-title{font-weight:bold;margin-bottom:6px;flex:0 0 auto;}" +
+        "#historical-downloads-page .hd-changelog{flex:1 1 auto;min-height:90px;overflow-y:auto;margin:0;padding:10px;border:1px solid var(--hd-accent,#e0b400);border-radius:6px;background:rgba(0,0,0,.35);color:#f2e6b0;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
     document.head.appendChild(css);
 }
 
@@ -5431,7 +5432,9 @@ function hdBuildPage() {
     hdInjectStyles();
     var root = document.createElement("div");
     root.id = "historical-downloads-page";
-    var box = root;
+    var box = document.createElement("div");
+    box.className = "hd-wrap";
+    root.appendChild(box);
 
     var dates = document.createElement("div");
     dates.className = "hd-dates";
