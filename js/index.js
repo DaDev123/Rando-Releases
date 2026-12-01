@@ -279,6 +279,9 @@ window.onload = function() {
             }
             closeSpoilerLog();
             return;
+        } else if (pageNum == 21) {
+            closeHistoricalDownloads();
+            return;
         } else if (pageNum == 12) {
             closeDownloads();
             return;
@@ -565,7 +568,7 @@ window.onload = function() {
 
 
 function customFunctionL() {
-    if (pageNum == 6 || pageNum == 12 || pageNum == 13 || pageNum == 14 || pageNum == 15 || pageNum == 16 || pageNum == 18 || pageNum == 20) {
+    if (pageNum == 6 || pageNum == 12 || pageNum == 13 || pageNum == 14 || pageNum == 15 || pageNum == 16 || pageNum == 18 || pageNum == 20 || pageNum == 21) {
         return;
     } else if (pageNum == 1) {
         wsnd.play("UiTurnPage");
@@ -700,7 +703,7 @@ function customFunctionL() {
 }
 
 function customFunctionR() {
-    if (pageNum == 6 || pageNum == 12 || pageNum == 13 || pageNum == 14 || pageNum == 15 || pageNum == 16 || pageNum == 18 || pageNum == 20) {
+    if (pageNum == 6 || pageNum == 12 || pageNum == 13 || pageNum == 14 || pageNum == 15 || pageNum == 16 || pageNum == 18 || pageNum == 20 || pageNum == 21) {
         return;
     } else if (pageNum == 1) {
         wsnd.play("UiTurnPage");
@@ -928,6 +931,9 @@ function menuItemsInScope() {
     var overlay = document.querySelector(".action-guide-page.active");
     if (overlay) {
         return focusableInScope(overlay, ".toc > li > a");
+    }
+    if (pageNum == 21) {
+        return focusableInScope(document.getElementById("historical-downloads-page"), ".hd-item");
     }
     if (pageNum == 12) {
         return focusableInScope(document.getElementsByClassName("downloads-page")[0], ".download-btn");
@@ -4687,7 +4693,11 @@ function openDownloads() {
         document.getElementsByClassName('btn-operation')[0].style.opacity = 0;
         document.getElementsByClassName('btn-operation')[1].style.opacity = 1;
         pageNum = 12;
-        var downloadsFirstFocus = menuItemsInScope()[0];
+        ensureHistoricalDownloadsButton();
+        var downloadsItems = menuItemsInScope();
+        var downloadsFirstFocus = downloadsItems.filter(function(el) {
+            return !el.classList.contains("hd-open-btn");
+        })[0] || downloadsItems[0];
         if (downloadsFirstFocus) {
             downloadsFirstFocus.focus();
         }
@@ -5179,4 +5189,362 @@ function applySpoilerAutofill(searchText, exact) {
     }
     filterSpoilerContent(searchText, exact);
     closeSpoilerAutofillPanel();
+}
+
+
+/* ==================================================================
+ * Historical Downloads
+ * Top-left button on the Downloads page -> date list (newest first,
+ * no time shown) -> pick Switch or Emulator -> Changelog underneath.
+ * Files live in downloads/extradownloads/<folder>/ :
+ *   Changelog.txt, SMO-Randomizer-Switch.rar, SMO-Randomizer-Emulator.rar
+ * To add a release later, just add its folder name to HD_FOLDERS.
+ * ================================================================== */
+var HD_BASE = "../../downloads/extradownloads/";
+var HD_FILES = {
+    "switch": "SMO-Randomizer-Switch.rar",
+    "emulator": "SMO-Randomizer-Emulator.rar",
+    "changelog": "Changelog.txt"
+};
+var HD_FOLDERS = [
+    "2026-11-24 11_50", "2026-11-27 2_53", "2026-11-17 13_35", "2026-11-21 11_04",
+    "2026-11-14 5_28", "2026-11-17 9_04", "2026-10-23 3_03", "2026-10-30 1_43",
+    "2026-11-10 4_08", "2026-07-30 14_35", "2026-08-10 9_53", "2026-10-01 10_55",
+    "2026-07-01 14_05", "2026-07-06 9_57", "2026-07-06 15_31", "2026-07-12 9_29",
+    "2026-07-15 8_08", "2026-09-05 9_52", "2026-10-17 4_02", "2026-11-29 12_27",
+    "2026-04-22 16_00", "2026-05-04 12-43", "2026-05-10 12_06", "2026-05-10 14_12",
+    "2026-05-29 6_33", "2026-05-29 13_41", "2026-05-29 15_26", "2026-06-03 9_35",
+    "2026-04-08 11-59", "2026-04-09 12-12", "2026-04-10 16-46", "2026-04-11 10-17",
+    "2026-04-12 14-35", "2026-04-14 12-02", "2026-04-22 10-01", "2026-04-22 14-53"
+];
+
+var hdFolderList = HD_FOLDERS.slice();
+var hdLoaded = false;
+var hdEntries = null;
+var hdBuilt = false;
+var hdSelected = null;
+var hdChangelogToken = 0;
+
+function hdBuildEntries() {
+    if (hdEntries) {
+        return hdEntries;
+    }
+    var list = [];
+    hdFolderList.forEach(function(name) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2})[_-](\d{2})$/.exec(name);
+        if (!m) {
+            return;
+        }
+        var hh = ("0" + m[4]).slice(-2);
+        list.push({
+            folder: name,
+            date: m[1] + "-" + m[2] + "-" + m[3],
+            sortKey: m[1] + m[2] + m[3] + hh + m[5],
+            label: ""
+        });
+    });
+    // Same-day releases get (1), (2)... in the order they were made,
+    // since the time itself isn't shown.
+    var perDate = {};
+    list.slice().sort(function(a, b) {
+        return a.sortKey < b.sortKey ? -1 : 1;
+    }).forEach(function(en) {
+        (perDate[en.date] = perDate[en.date] || []).push(en);
+    });
+    list.forEach(function(en) {
+        var group = perDate[en.date];
+        en.label = group.length > 1 ? en.date + " (" + (group.indexOf(en) + 1) + ")" : en.date;
+    });
+    list.sort(function(a, b) {
+        return a.sortKey < b.sortKey ? 1 : -1; // newest first
+    });
+    hdEntries = list;
+    return list;
+}
+
+function hdUrl(entry, key) {
+    return HD_BASE + encodeURIComponent(entry.folder) + "/" + HD_FILES[key];
+}
+
+function ensureHistoricalDownloadsButton() {
+    var page = document.getElementsByClassName("downloads-page")[0];
+    if (!page || page.querySelector(".hd-open-btn")) {
+        return;
+    }
+    hdInjectStyles();
+    var wrap = document.createElement("div");
+    wrap.className = "hd-open-wrap";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "download-btn hd-open-btn";
+    btn.textContent = "Historical Downloads";
+    btn.addEventListener("click", openHistoricalDownloads);
+    wrap.appendChild(btn);
+    page.insertBefore(wrap, page.firstChild);
+}
+
+function hdInjectStyles() {
+    if (document.getElementById("hd-styles")) {
+        return;
+    }
+    var css = document.createElement("style");
+    css.id = "hd-styles";
+    css.textContent =
+        ".hd-open-wrap{text-align:left;margin:0 0 12px 0;}" +
+        ".hd-open-btn,.hd-btn,.hd-date{font:inherit;color:inherit;cursor:pointer;border:2px solid rgba(128,128,128,.6);background:rgba(128,128,128,.15);border-radius:6px;padding:8px 14px;text-decoration:none;display:inline-block;}" +
+        ".hd-open-btn:hover,.hd-btn:hover,.hd-date:hover{background:rgba(128,128,128,.35);}" +
+        ".hd-open-btn:focus,.hd-btn:focus,.hd-date:focus{outline:3px solid #e60012;outline-offset:1px;}" +
+        "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;flex-direction:column;padding:16px 24px;box-sizing:border-box;overflow:hidden;}" +
+        "#historical-downloads-page .hd-head{display:flex;align-items:center;gap:16px;margin-bottom:12px;}" +
+        "#historical-downloads-page .hd-title{font-size:1.4em;font-weight:bold;}" +
+        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:38vh;overflow-y:auto;padding:4px;margin-bottom:12px;}" +
+        "#historical-downloads-page .hd-date{text-align:center;}" +
+        "#historical-downloads-page .hd-date.hd-selected{background:rgba(230,0,18,.35);border-color:#e60012;}" +
+        "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px;}" +
+        "#historical-downloads-page .hd-chosen{font-weight:bold;}" +
+        "#historical-downloads-page .hd-cl-title{font-weight:bold;margin-bottom:6px;}" +
+        "#historical-downloads-page .hd-changelog{flex:1;min-height:0;overflow:auto;margin:0;padding:10px;border:1px solid rgba(128,128,128,.5);border-radius:6px;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
+    document.head.appendChild(css);
+}
+
+function hdBuildPage() {
+    if (hdBuilt) {
+        return;
+    }
+    hdInjectStyles();
+    var root = document.createElement("div");
+    root.id = "historical-downloads-page";
+    root.className = "downloads-container";
+
+    var head = document.createElement("div");
+    head.className = "hd-head";
+    var back = document.createElement("button");
+    back.type = "button";
+    back.className = "download-btn hd-btn hd-item";
+    back.id = "hd-back";
+    back.textContent = "\u2190 Back";
+    back.addEventListener("click", closeHistoricalDownloads);
+    var title = document.createElement("div");
+    title.className = "hd-title";
+    title.textContent = "Historical Downloads";
+    head.appendChild(back);
+    head.appendChild(title);
+    root.appendChild(head);
+
+    var dates = document.createElement("div");
+    dates.className = "hd-dates";
+    dates.id = "hd-dates";
+    root.appendChild(dates);
+
+    var versions = document.createElement("div");
+    versions.className = "hd-versions";
+    var chosen = document.createElement("span");
+    chosen.className = "hd-chosen";
+    chosen.id = "hd-chosen";
+    versions.appendChild(chosen);
+    ["switch", "emulator"].forEach(function(key) {
+        var a = document.createElement("a");
+        a.className = "download-btn hd-btn hd-item";
+        a.id = "hd-dl-" + key;
+        a.textContent = key === "switch" ? "Download Switch Version" : "Download Emulator Version";
+        a.setAttribute("download", "");
+        a.setAttribute("href", "#");
+        versions.appendChild(a);
+    });
+    root.appendChild(versions);
+
+    var clTitle = document.createElement("div");
+    clTitle.className = "hd-cl-title";
+    clTitle.textContent = "Changelog";
+    root.appendChild(clTitle);
+    var pre = document.createElement("pre");
+    pre.className = "hd-changelog";
+    pre.id = "hd-changelog";
+    root.appendChild(pre);
+
+    document.body.appendChild(root);
+    hdBuilt = true;
+}
+
+function hdRenderDates() {
+    var dates = document.getElementById("hd-dates");
+    dates.innerHTML = "";
+    hdBuildEntries().forEach(function(entry) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "download-btn hd-date hd-item";
+        b.textContent = entry.label;
+        b.setAttribute("data-folder", entry.folder);
+        b.addEventListener("click", function() {
+            hdSelect(entry);
+        });
+        dates.appendChild(b);
+    });
+}
+
+/**
+ * Scans for release folders automatically - nothing to maintain:
+ *  1. the server's directory listing of extradownloads/ (local servers etc.)
+ *  2. the GitHub API (GitHub Pages doesn't serve listings). Owner/repo are
+ *     taken from the site's own URL; set HD_GITHUB below to override.
+ *  3. the built-in HD_FOLDERS list, if both fail.
+ */
+var HD_GITHUB = { owner: "", repo: "", path: "downloads/extradownloads" };
+
+function hdLoadFolders(done) {
+    var folderRe = /^\d{4}-\d{2}-\d{2}\s+\d{1,2}[_-]\d{2}$/;
+    function finish(list) {
+        if (list && list.length) {
+            hdFolderList = list;
+        }
+        hdEntries = null;
+        hdLoaded = true;
+        done();
+    }
+    function fromGithub() {
+        var owner = HD_GITHUB.owner, repo = HD_GITHUB.repo;
+        var host = location.hostname;
+        if ((!owner || !repo) && /\.github\.io$/i.test(host)) {
+            owner = owner || host.split(".")[0];
+            repo = repo || (location.pathname.split("/")[1] || host);
+        }
+        if (!owner || !repo) {
+            finish(null);
+            return;
+        }
+        fetch("https://api.github.com/repos/" + owner + "/" + repo + "/contents/" + HD_GITHUB.path).then(function(r) {
+            if (!r.ok) {
+                throw new Error("HTTP " + r.status);
+            }
+            return r.json();
+        }).then(function(items) {
+            finish((items || []).filter(function(it) {
+                return it.type === "dir" && folderRe.test(it.name);
+            }).map(function(it) {
+                return it.name;
+            }));
+        }).catch(function() {
+            finish(null);
+        });
+    }
+    try {
+        fetch(HD_BASE).then(function(r) {
+            if (!r.ok) {
+                throw new Error("HTTP " + r.status);
+            }
+            return r.text();
+        }).then(function(html) {
+            var found = [], re = /href="([^"]+)"/g, m;
+            while ((m = re.exec(html))) {
+                var name;
+                try {
+                    name = decodeURIComponent(m[1]).replace(/\/+$/, "").split("/").pop();
+                } catch (e) {
+                    continue;
+                }
+                if (folderRe.test(name) && found.indexOf(name) === -1) {
+                    found.push(name);
+                }
+            }
+            if (found.length) {
+                finish(found);
+            } else {
+                fromGithub();
+            }
+        }).catch(fromGithub);
+    } catch (e) {
+        fromGithub();
+    }
+}
+
+function hdSelect(entry) {
+    hdSelected = entry;
+    var btns = document.querySelectorAll("#hd-dates .hd-date");
+    for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle("hd-selected", btns[i].getAttribute("data-folder") === entry.folder);
+    }
+    document.getElementById("hd-chosen").textContent = entry.label + ":";
+    ["switch", "emulator"].forEach(function(key) {
+        document.getElementById("hd-dl-" + key).setAttribute("href", hdUrl(entry, key));
+    });
+
+    var pre = document.getElementById("hd-changelog");
+    var token = ++hdChangelogToken;
+    pre.textContent = "Loading changelog...";
+    pre.scrollTop = 0;
+    function fail() {
+        if (token !== hdChangelogToken) {
+            return;
+        }
+        pre.textContent = "";
+        var link = document.createElement("a");
+        link.href = hdUrl(entry, "changelog");
+        link.target = "_blank";
+        link.textContent = "Couldn't load the changelog here - open Changelog.txt";
+        pre.appendChild(link);
+    }
+    try {
+        fetch(hdUrl(entry, "changelog")).then(function(r) {
+            if (!r.ok) {
+                throw new Error("HTTP " + r.status);
+            }
+            return r.text();
+        }).then(function(text) {
+            if (token === hdChangelogToken) {
+                pre.textContent = text;
+            }
+        }).catch(fail);
+    } catch (e) {
+        fail();
+    }
+}
+
+function openHistoricalDownloads() {
+    wsnd.play("seDecide");
+    hdBuildPage();
+    var root = document.getElementById("historical-downloads-page");
+
+    // Opaque background that always contrasts with the current theme's text.
+    var rgb = (window.getComputedStyle(document.body).color || "").match(/\d+/g) || [255, 255, 255];
+    var lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+    root.style.backgroundColor = lum > 128 ? "#1c1c1c" : "#f2f2f2";
+
+    root.style.display = "flex";
+    pageNum = 21;
+    function ready() {
+        hdRenderDates();
+        var entries = hdBuildEntries();
+        var keep = hdSelected && entries.filter(function(e) { return e.folder === hdSelected.folder; })[0];
+        if (keep) {
+            hdSelect(keep);
+        } else if (entries.length) {
+            hdSelect(entries[0]);
+        }
+        var target = document.querySelector("#hd-dates .hd-selected") || document.getElementById("hd-back");
+        if (target) {
+            target.focus();
+            if (target.scrollIntoView) {
+                target.scrollIntoView({block: "nearest"});
+            }
+        }
+    }
+    if (hdLoaded) {
+        ready();
+    } else {
+        document.getElementById("hd-back").focus();
+        hdLoadFolders(ready);
+    }
+}
+
+function closeHistoricalDownloads() {
+    wsnd.play("seBack");
+    var root = document.getElementById("historical-downloads-page");
+    if (root) {
+        root.style.display = "none";
+    }
+    pageNum = 12;
+    var openBtn = document.querySelector(".hd-open-btn");
+    if (openBtn) {
+        openBtn.focus();
+    }
 }
