@@ -5249,7 +5249,7 @@ function hdBuildEntries() {
         });
     });
     // Only days with more than one release show a time (12-hour, e.g.
-    // "2026-05-10 \u00b7 2:12 PM") so same-day releases can be told apart;
+    // "2026-05-10" over "2:12 PM") so same-day releases can be told apart;
     // every other day is just the date.
     var perDate = {};
     list.forEach(function(en) {
@@ -5261,7 +5261,7 @@ function hdBuildEntries() {
             var mm = en.sortKey.substr(10, 2);
             var ampm = h >= 12 ? "PM" : "AM";
             var h12 = h % 12 === 0 ? 12 : h % 12;
-            en.label = en.date + " \u00b7 " + h12 + ":" + mm + " " + ampm;
+            en.label = en.date + "\n" + h12 + ":" + mm + " " + ampm;
         }
     });
     list.sort(function(a, b) {
@@ -5411,14 +5411,19 @@ function hdInjectStyles() {
         ".hd-btn:focus,.hd-date:focus,.hd-open-btn:focus{outline:3px solid #fff;outline-offset:2px;background:rgba(224,180,0,.35);}" +
         "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:72px;width:auto;height:auto;max-width:none;margin:0;z-index:40;box-sizing:border-box;overflow:hidden;padding:16px 40px 8px 40px;background:#14110a;color:var(--hd-accent,#e0b400);}" +
         "#historical-downloads-page .hd-wrap{display:flex;flex-direction:column;height:100%;min-height:0;}" +
-        "#historical-downloads-page .hd-dates{flex:0 1 auto;max-height:42%;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px;overflow-y:auto;overflow-x:hidden;padding:4px;margin-bottom:10px;}" +
+        "#historical-downloads-page .hd-dates{flex:1 1 auto;min-height:90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-rows:min-content;gap:8px;overflow-y:scroll;overflow-x:hidden;padding:4px 8px 4px 4px;scrollbar-width:auto;scrollbar-color:var(--hd-accent,#e0b400) rgba(255,255,255,.1);}" +
+        "#historical-downloads-page .hd-dates::-webkit-scrollbar{width:14px;}" +
+        "#historical-downloads-page .hd-dates::-webkit-scrollbar-track{background:rgba(255,255,255,.1);border-radius:7px;}" +
+        "#historical-downloads-page .hd-dates::-webkit-scrollbar-thumb{background:var(--hd-accent,#e0b400);border-radius:7px;}" +
+        "#historical-downloads-page .hd-more{flex:0 0 auto;text-align:center;font-weight:bold;font-size:15px;padding:3px 0;margin-bottom:8px;background:linear-gradient(to bottom,rgba(224,180,0,0),rgba(224,180,0,.25));border-radius:0 0 6px 6px;}" +
+        "#historical-downloads-page .hd-more.hd-hidden{visibility:hidden;}" +
         "#historical-downloads-page .hd-btn{box-sizing:border-box !important;margin:0 !important;padding:4px 10px !important;text-indent:0 !important;text-align:center !important;white-space:nowrap !important;font-size:20px !important;line-height:1.2 !important;height:auto !important;width:auto !important;min-width:0 !important;}" +
-        "#historical-downloads-page .hd-date{width:100% !important;}" +
+        "#historical-downloads-page .hd-date{width:100% !important;white-space:pre-line !important;min-height:78px !important;display:flex !important;align-items:center;justify-content:center;font-size:19px !important;line-height:1.25 !important;}" +
         "#historical-downloads-page .hd-date.hd-selected{background:var(--hd-accent,#e0b400);color:#14110a;font-weight:bold;}" +
         "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:10px;flex:0 0 auto;}" +
         "#historical-downloads-page .hd-chosen{font-weight:bold;}" +
         "#historical-downloads-page .hd-cl-title{font-weight:bold;margin-bottom:6px;flex:0 0 auto;}" +
-        "#historical-downloads-page .hd-changelog{flex:1 1 auto;min-height:90px;overflow-y:auto;margin:0;padding:10px;border:1px solid var(--hd-accent,#e0b400);border-radius:6px;background:rgba(0,0,0,.35);color:#f2e6b0;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
+        "#historical-downloads-page .hd-changelog{flex:0 1 auto;max-height:26%;min-height:70px;overflow-y:auto;margin:0;padding:10px;border:1px solid var(--hd-accent,#e0b400);border-radius:6px;background:rgba(0,0,0,.35);color:#f2e6b0;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.78em;user-select:text;}";
     document.head.appendChild(css);
 }
 
@@ -5440,6 +5445,20 @@ function hdBuildPage() {
     dates.className = "hd-dates";
     dates.id = "hd-dates";
     box.appendChild(dates);
+
+    var more = document.createElement("div");
+    more.className = "hd-more hd-hidden";
+    more.id = "hd-more";
+    more.textContent = "\u25BC  More downloads below - scroll  \u25BC";
+    box.appendChild(more);
+    function updateMore() {
+        var atEnd = dates.scrollTop + dates.clientHeight >= dates.scrollHeight - 4;
+        var scrollable = dates.scrollHeight > dates.clientHeight + 4;
+        more.classList.toggle("hd-hidden", !scrollable || atEnd);
+    }
+    dates.addEventListener("scroll", updateMore);
+    window.addEventListener("resize", updateMore);
+    dates.hdUpdateMore = updateMore;
 
     var versions = document.createElement("div");
     versions.className = "hd-versions";
@@ -5484,6 +5503,10 @@ function hdRenderDates() {
         });
         dates.appendChild(b);
     });
+    if (dates.hdUpdateMore) {
+        dates.hdUpdateMore();
+        setTimeout(dates.hdUpdateMore, 0);
+    }
 }
 
 /**
@@ -5570,7 +5593,7 @@ function hdSelect(entry) {
     for (var i = 0; i < btns.length; i++) {
         btns[i].classList.toggle("hd-selected", btns[i].getAttribute("data-folder") === entry.folder);
     }
-    document.getElementById("hd-chosen").textContent = entry.label + ":";
+    document.getElementById("hd-chosen").textContent = entry.label.replace(/\n/g, " \u00b7 ") + ":";
     ["switch", "emulator"].forEach(function(key) {
         var a = document.getElementById("hd-dl-" + key);
         a.setAttribute("href", hdUrl(entry, key));
