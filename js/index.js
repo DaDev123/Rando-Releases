@@ -5206,7 +5206,6 @@ function applySpoilerAutofill(searchText, exact) {
  *   Changelog.txt, SMO-Randomizer-Switch.rar, SMO-Randomizer-Emulator.rar
  * To add a release later, just add its folder name to HD_FOLDERS.
  * ================================================================== */
-var HD_BASE = "../../downloads/extradownloads/";
 var HD_FILES = {
     "switch": "SMO-Randomizer-Switch.rar",
     "emulator": "SMO-Randomizer-Emulator.rar",
@@ -5268,8 +5267,23 @@ function hdBuildEntries() {
     return list;
 }
 
+var HD_GITHUB = { owner: "BaconFearMC", repo: "Rando-Releases", branch: "main", path: "downloads/extradownloads" };
+
+function hdFilePath(entry, key) {
+    return HD_GITHUB.path + "/" + encodeURIComponent(entry.folder) + "/" + HD_FILES[key];
+}
+
+// Download link: github.com/<repo>/raw/... also resolves Git LFS files.
 function hdUrl(entry, key) {
-    return HD_BASE + encodeURIComponent(entry.folder) + "/" + HD_FILES[key];
+    return "https://github.com/" + HD_GITHUB.owner + "/" + HD_GITHUB.repo + "/raw/" + HD_GITHUB.branch + "/" + hdFilePath(entry, key);
+}
+
+function hdRawUrl(entry, key) {
+    return "https://raw.githubusercontent.com/" + HD_GITHUB.owner + "/" + HD_GITHUB.repo + "/" + HD_GITHUB.branch + "/" + hdFilePath(entry, key);
+}
+
+function hdMediaUrl(entry, key) {
+    return "https://media.githubusercontent.com/media/" + HD_GITHUB.owner + "/" + HD_GITHUB.repo + "/" + HD_GITHUB.branch + "/" + hdFilePath(entry, key);
 }
 
 function hdSetOpenBtnVisible(show) {
@@ -5308,13 +5322,14 @@ function hdInjectStyles() {
         ".hd-btn:hover,.hd-date:hover,.hd-open-btn:hover{background:rgba(224,180,0,.3);}" +
         ".hd-btn:focus,.hd-date:focus,.hd-open-btn:focus{outline:3px solid #fff;outline-offset:2px;background:rgba(224,180,0,.35);}" +
         "#historical-downloads-page{display:none;position:fixed;top:0;left:0;right:0;bottom:72px;width:auto;height:auto;max-width:none;margin:0;z-index:40;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;padding:24px 40px 16px 40px;background:#14110a;color:var(--hd-accent,#e0b400);}" +
-        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px;max-height:34vh;overflow-y:auto;overflow-x:hidden;padding:4px;margin-bottom:14px;}" +
-        "#historical-downloads-page .hd-date{text-align:center;white-space:nowrap;padding-left:8px;padding-right:8px;text-indent:0;min-width:0;}" +
+        "#historical-downloads-page .hd-dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px;overflow:visible;padding:4px;margin-bottom:14px;}" +
+        "#historical-downloads-page .hd-btn{box-sizing:border-box !important;margin:0 !important;padding:10px 12px !important;text-indent:0 !important;text-align:center !important;white-space:nowrap !important;font-size:22px !important;line-height:1.3 !important;height:auto !important;width:auto !important;min-width:0 !important;}" +
+        "#historical-downloads-page .hd-date{width:100% !important;}" +
         "#historical-downloads-page .hd-date.hd-selected{background:var(--hd-accent,#e0b400);color:#14110a;font-weight:bold;}" +
         "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px;}" +
         "#historical-downloads-page .hd-chosen{font-weight:bold;}" +
         "#historical-downloads-page .hd-cl-title{font-weight:bold;margin-bottom:6px;}" +
-        "#historical-downloads-page .hd-changelog{max-height:34vh;overflow:auto;margin:0;padding:10px;border:1px solid var(--hd-accent,#e0b400);border-radius:6px;background:rgba(0,0,0,.35);color:#f2e6b0;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
+        "#historical-downloads-page .hd-changelog{overflow:visible;margin:0;padding:10px;border:1px solid var(--hd-accent,#e0b400);border-radius:6px;background:rgba(0,0,0,.35);color:#f2e6b0;white-space:pre-wrap;word-wrap:break-word;font-family:Consolas,Menlo,monospace;font-size:.9em;user-select:text;}";
     document.head.appendChild(css);
 }
 
@@ -5382,14 +5397,10 @@ function hdRenderDates() {
 }
 
 /**
- * Scans for release folders automatically - nothing to maintain:
- *  1. the server's directory listing of extradownloads/ (local servers etc.)
- *  2. the GitHub API (GitHub Pages doesn't serve listings). Owner/repo are
- *     taken from the site's own URL; set HD_GITHUB below to override.
- *  3. the built-in HD_FOLDERS list, if both fail.
+ * Scans the release repo's downloads/extradownloads/ folder through the
+ * GitHub API, so new folders show up with nothing to maintain. Falls back
+ * to the built-in HD_FOLDERS list if the API can't be reached.
  */
-var HD_GITHUB = { owner: "", repo: "", path: "downloads/extradownloads" };
-
 function hdLoadFolders(done) {
     var folderRe = /^\d{4}-\d{2}-\d{2}\s+\d{1,2}[_-]\d{2}$/;
     function finish(list) {
@@ -5400,18 +5411,9 @@ function hdLoadFolders(done) {
         hdLoaded = true;
         done();
     }
-    function fromGithub() {
-        var owner = HD_GITHUB.owner, repo = HD_GITHUB.repo;
-        var host = location.hostname;
-        if ((!owner || !repo) && /\.github\.io$/i.test(host)) {
-            owner = owner || host.split(".")[0];
-            repo = repo || (location.pathname.split("/")[1] || host);
-        }
-        if (!owner || !repo) {
-            finish(null);
-            return;
-        }
-        fetch("https://api.github.com/repos/" + owner + "/" + repo + "/contents/" + HD_GITHUB.path).then(function(r) {
+    try {
+        fetch("https://api.github.com/repos/" + HD_GITHUB.owner + "/" + HD_GITHUB.repo + "/contents/" +
+              HD_GITHUB.path + "?ref=" + HD_GITHUB.branch).then(function(r) {
             if (!r.ok) {
                 throw new Error("HTTP " + r.status);
             }
@@ -5425,77 +5427,27 @@ function hdLoadFolders(done) {
         }).catch(function() {
             finish(null);
         });
-    }
-    try {
-        fetch(HD_BASE).then(function(r) {
-            if (!r.ok) {
-                throw new Error("HTTP " + r.status);
-            }
-            return r.text();
-        }).then(function(html) {
-            var found = [], re = /href="([^"]+)"/g, m;
-            while ((m = re.exec(html))) {
-                var name;
-                try {
-                    name = decodeURIComponent(m[1]).replace(/\/+$/, "").split("/").pop();
-                } catch (e) {
-                    continue;
-                }
-                if (folderRe.test(name) && found.indexOf(name) === -1) {
-                    found.push(name);
-                }
-            }
-            if (found.length) {
-                finish(found);
-            } else {
-                fromGithub();
-            }
-        }).catch(fromGithub);
     } catch (e) {
-        fromGithub();
+        finish(null);
     }
-}
-
-function hdRepoInfo() {
-    var owner = HD_GITHUB.owner, repo = HD_GITHUB.repo;
-    var host = location.hostname;
-    if ((!owner || !repo) && /\.github\.io$/i.test(host)) {
-        owner = owner || host.split(".")[0];
-        repo = repo || (location.pathname.split("/")[1] || host);
-    }
-    return (owner && repo) ? { owner: owner, repo: repo } : null;
-}
-
-// Files tracked with Git LFS are served as tiny "pointer" text files by
-// GitHub Pages. The GitHub API's download_url for them points at the real
-// content, so ask it for the folder's files and use those URLs instead.
-function hdApiFiles(entry, cb) {
-    var info = hdRepoInfo();
-    if (!info) {
-        cb(null);
-        return;
-    }
-    fetch("https://api.github.com/repos/" + info.owner + "/" + info.repo + "/contents/" +
-          HD_GITHUB.path + "/" + encodeURIComponent(entry.folder)).then(function(r) {
-        if (!r.ok) {
-            throw new Error("HTTP " + r.status);
-        }
-        return r.json();
-    }).then(function(items) {
-        var map = {};
-        (items || []).forEach(function(it) {
-            if (it.type === "file" && it.download_url) {
-                map[it.name] = it.download_url;
-            }
-        });
-        cb(map);
-    }).catch(function() {
-        cb(null);
-    });
 }
 
 function hdIsLfsPointer(text) {
     return /^version https:\/\/git-lfs\.github\.com\/spec\/v1/.test(text || "");
+}
+
+function hdFetchText(url) {
+    return fetch(url).then(function(r) {
+        if (!r.ok) {
+            throw new Error("HTTP " + r.status);
+        }
+        return r.text();
+    }).then(function(text) {
+        if (hdIsLfsPointer(text)) {
+            throw new Error("LFS pointer");
+        }
+        return text;
+    });
 }
 
 function hdSelect(entry) {
@@ -5506,19 +5458,16 @@ function hdSelect(entry) {
     }
     document.getElementById("hd-chosen").textContent = entry.label + ":";
     ["switch", "emulator"].forEach(function(key) {
-        document.getElementById("hd-dl-" + key).setAttribute("href", hdUrl(entry, key));
+        var a = document.getElementById("hd-dl-" + key);
+        a.setAttribute("href", hdUrl(entry, key));
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener");
     });
 
     var pre = document.getElementById("hd-changelog");
     var token = ++hdChangelogToken;
     pre.textContent = "Loading changelog...";
-    pre.scrollTop = 0;
 
-    function show(text) {
-        if (token === hdChangelogToken) {
-            pre.textContent = text;
-        }
-    }
     function fail() {
         if (token !== hdChangelogToken) {
             return;
@@ -5531,51 +5480,16 @@ function hdSelect(entry) {
         link.textContent = "Couldn't load the changelog here - open Changelog.txt";
         pre.appendChild(link);
     }
-    function viaApi() {
-        hdApiFiles(entry, function(map) {
-            if (token !== hdChangelogToken) {
-                return;
-            }
-            if (!map || !map[HD_FILES.changelog]) {
-                fail();
-                return;
-            }
-            // Real files for the download buttons too, not LFS pointers.
-            ["switch", "emulator"].forEach(function(key) {
-                if (map[HD_FILES[key]]) {
-                    document.getElementById("hd-dl-" + key).setAttribute("href", map[HD_FILES[key]]);
-                }
-            });
-            fetch(map[HD_FILES.changelog]).then(function(r) {
-                if (!r.ok) {
-                    throw new Error("HTTP " + r.status);
-                }
-                return r.text();
-            }).then(function(text) {
-                if (hdIsLfsPointer(text)) {
-                    fail();
-                } else {
-                    show(text);
-                }
-            }).catch(fail);
-        });
+    function show(text) {
+        if (token === hdChangelogToken) {
+            pre.textContent = text;
+            pre.scrollTop = 0;
+        }
     }
-    try {
-        fetch(hdUrl(entry, "changelog")).then(function(r) {
-            if (!r.ok) {
-                throw new Error("HTTP " + r.status);
-            }
-            return r.text();
-        }).then(function(text) {
-            if (hdIsLfsPointer(text)) {
-                viaApi();
-            } else {
-                show(text);
-            }
-        }).catch(viaApi);
-    } catch (e) {
-        viaApi();
-    }
+    // raw (normal files) -> media (Git LFS files) -> give up
+    hdFetchText(hdRawUrl(entry, "changelog")).then(show, function() {
+        return hdFetchText(hdMediaUrl(entry, "changelog")).then(show);
+    }).catch(fail);
 }
 
 function openHistoricalDownloads() {
