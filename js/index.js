@@ -5492,7 +5492,8 @@ function hdInjectStyles() {
         "#historical-downloads-page .hd-more.hd-hidden{visibility:hidden;}" +
         "#historical-downloads-page .hd-btn{box-sizing:border-box !important;margin:0 !important;padding:4px 10px !important;text-indent:0 !important;text-align:center !important;white-space:nowrap !important;font-size:20px !important;line-height:1.2 !important;height:auto !important;width:auto !important;min-width:0 !important;}" +
         "#historical-downloads-page .hd-date{width:100% !important;white-space:pre-line !important;min-height:78px !important;display:flex !important;align-items:center;justify-content:center;font-size:19px !important;line-height:1.25 !important;}" +
-        "#historical-downloads-page .hd-date.hd-custom{grid-column-start:1;overflow-wrap:anywhere;}" +
+        "#historical-downloads-page .hd-date.hd-custom{grid-column:1 / span 2;overflow-wrap:anywhere;}" +
+        "#historical-downloads-page .hd-sep{grid-column:1 / -1;height:2px;margin:8px 0;background:var(--hd-accent,#e0b400);border-radius:1px;}" +
         "#historical-downloads-page #hd-dl-custom{display:contents;}" +
         "#historical-downloads-page .hd-date.hd-selected{background:var(--hd-accent,#e0b400);color:#14110a;font-weight:bold;}" +
         "#historical-downloads-page .hd-versions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:10px;flex:0 0 auto;}" +
@@ -5577,6 +5578,9 @@ function hdRenderDates() {
         b.textContent = entry.label;
         if (entry.custom) {
             b.className += " hd-custom";
+            var sep = document.createElement("div");
+            sep.className = "hd-sep";
+            dates.appendChild(sep);
         }
         b.setAttribute("data-folder", entry.folder);
         b.addEventListener("click", function() {
